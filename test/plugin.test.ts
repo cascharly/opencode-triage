@@ -77,29 +77,23 @@ describe("Plugin Startup Safety (W2 try/catch)", () => {
 
 describe("Cache TTL Timestamp logic (S1)", () => {
   it("verify cache records timestamp after discovery", async () => {
-    // In src/index.ts getCachedSkills:
-    // const skills = await discoverAllSkills(...)
-    // cache = { skills, timestamp: Date.now() }
-    // This ensures TTL only begins after the async discovery completes,
-    // preventing premature cache invalidation for long-running discovery operations.
-    let discoveryCompleted = false
-    const mockDiscoverAllSkills = async () => {
-      await new Promise(resolve => setTimeout(resolve, 30))
-      discoveryCompleted = true
-      return []
-    }
-
+    // Use a controlled clock and explicitly complete discovery, not wall-clock sleeps.
+    let now = 1000
+    let finishDiscovery!: (skills: never[]) => void
+    const mockDiscoverAllSkills = () => new Promise<never[]>(resolve => {
+      finishDiscovery = resolve
+    })
     let timestamp: number | null = null
     const getCachedSkillsMock = async () => {
       const skills = await mockDiscoverAllSkills()
-      timestamp = Date.now()
+      timestamp = now
       return skills
     }
-
-    const startTime = Date.now()
-    await getCachedSkillsMock()
-    
-    assert.ok(discoveryCompleted)
-    assert.ok(timestamp! >= startTime + 30)
+    const pending = getCachedSkillsMock()
+    assert.equal(timestamp, null)
+    now += 30
+    finishDiscovery([])
+    await pending
+    assert.equal(timestamp, 1030)
   })
 })
