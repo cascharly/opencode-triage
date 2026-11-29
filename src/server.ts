@@ -2,9 +2,22 @@ import type { Plugin } from "@opencode/plugin"
 import type { Registration } from "@opencode/plugin/promise/registration"
 import { tool } from "@opencode-ai/plugin/tool"
 import { resolve } from "node:path"
+import { realpathSync } from "node:fs"
 import { createRouter } from "./router.ts"
 
-const pathKey = (path: string) => process.platform === "win32" ? resolve(path).toLowerCase() : resolve(path)
+function pathKey(path: string): string {
+  let canonical = resolve(path)
+  // Discovery resolves its base directories through realpath. Canonicalize
+  // native paths too so junctions, aliases and Windows path spelling agree.
+  try { canonical = realpathSync.native(canonical) } catch { /* retain resolved path */ }
+  if (process.platform === "win32") {
+    // Normalize Win32 extended-length paths returned by filesystem APIs.
+    if (canonical.startsWith("\\\\?\\UNC\\")) canonical = "\\\\" + canonical.slice(8)
+    else if (canonical.startsWith("\\\\?\\")) canonical = canonical.slice(4)
+    return resolve(canonical).toLowerCase()
+  }
+  return canonical
+}
 
 // OpenCode V2 resolves ./server before the package root. V1 keeps the original
 // callable export without loading this module or requiring the V2 SDK.
