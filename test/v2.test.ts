@@ -1,6 +1,6 @@
 import { it } from "node:test"
 import assert from "node:assert/strict"
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from "node:fs"
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, symlinkSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { Host } from "@opencode/plugin/host"
@@ -135,4 +135,23 @@ it("leaves native exposure unchanged when disabled and rolls back setup errors",
   broken.ctx.session.hook = async () => { throw new Error("hook registration failed") }
   await assert.rejects(plugin.setup(broken.ctx), /hook registration failed/)
   assert.equal(broken.disposed(), 2)
+}))
+
+it("matches native skill IDs across filesystem aliases and fails closed without permissions", async () => fixture(async root => {
+  const dir = join(root, ".agents/skills/qzxalpha")
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, "SKILL.md"), "---\nname: qzxalpha\ndescription: qzxalpha workflow\n---\nAlpha instructions")
+  const alias = join(root, "skill-alias")
+  symlinkSync(dir, alias, process.platform === "win32" ? "junction" : "dir")
+  const h = host(root)
+  h.skills.get("native_123").path = join(alias, "SKILL.md")
+  delete h.ctx.permission
+  const cleanup = await plugin.setup(h.ctx)
+  try {
+    const result = await h.tools.get("triage").execute({ query: "qzxalpha" }, h.context)
+    assert.match(result.content, /native_123/)
+    const legacy = await h.tools.get("load-skill").execute({ name: "qzxalpha" }, h.context)
+    assert.match(legacy.content, /requires OpenCode v2\.0\.29/)
+    assert.doesNotMatch(legacy.content, /Alpha instructions/)
+  } finally { await cleanup?.() }
 }))
