@@ -1,6 +1,13 @@
 name: Publish npm
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish.yml']
+
+concurrency:
+  group: publish-npm
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -10,8 +17,8 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: '24'
       - uses: oven-sh/setup-bun@v2
@@ -27,14 +34,21 @@ jobs:
       contents: write
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
-          registry-url: 'https://registry.npmjs.org'
           package-manager-cache: false
       - run: npm ci --ignore-scripts
-      - run: npm publish --access public
+      - name: Publish if version is not already registered
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if npm view "opencode-triage@$version" version --registry=https://registry.npmjs.org; then
+            echo "Version already published; refusing to overwrite."
+          else
+            env -u NODE_AUTH_TOKEN -u NPM_TOKEN npm publish --access public --registry=https://registry.npmjs.org
+          fi
       - name: Verify published version and create release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -43,4 +57,6 @@ jobs:
           version=$(node -p "require('./package.json').version")
           npm view "opencode-triage@$version" version
           npm exec --yes --package="opencode-triage@$version" -- opencode-triage version
-          gh release create "v$version" --target "$GITHUB_SHA" --title "v$version" --notes "Fix V2 skill permission compatibility and cross-platform skill discovery."
+          if ! gh release view "v$version" >/dev/null 2>&1; then
+            gh release create "v$version" --target "$GITHUB_SHA" --title "v$version" --notes "Fix V2 skill permission compatibility and cross-platform skill discovery."
+          fi
