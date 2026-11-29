@@ -40,11 +40,14 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - run: npm ci --ignore-scripts
+      # v1.4.3 was accepted by npm in run 46273065534. Never publish it again.
       - name: Publish if version is not already registered
         shell: bash
         run: |
           version=$(node -p "require('./package.json').version")
-          if npm view "opencode-triage@$version" version --registry=https://registry.npmjs.org; then
+          if [ "$version" = "1.4.3" ]; then
+            echo "npm already accepted 1.4.3; verify availability only."
+          elif npm view "opencode-triage@$version" version --registry=https://registry.npmjs.org --prefer-online; then
             echo "Version already published; refusing to overwrite."
           else
             env -u NODE_AUTH_TOKEN -u NPM_TOKEN npm publish --access public --registry=https://registry.npmjs.org
@@ -55,8 +58,25 @@ jobs:
         shell: bash
         run: |
           version=$(node -p "require('./package.json').version")
-          npm view "opencode-triage@$version" version
+          available=false
+          for attempt in $(seq 1 30); do
+            if actual=$(npm view "opencode-triage@$version" version --registry=https://registry.npmjs.org --prefer-online) && [ "$actual" = "$version" ]; then
+              available=true
+              break
+            fi
+            echo "Waiting for npm registry propagation ($attempt/30)"
+            sleep 10
+          done
+          if [ "$available" != true ]; then
+            echo "::error::Version not visible in npm after retry window"
+            exit 1
+          fi
+          # Use an isolated directory so npm exec cannot select the local CLI.
+          cd "$(mktemp -d)"
           npm exec --yes --package="opencode-triage@$version" -- opencode-triage version
+          cd "$GITHUB_WORKSPACE"
           if ! gh release view "v$version" >/dev/null 2>&1; then
-            gh release create "v$version" --target "$GITHUB_SHA" --title "v$version" --notes "Fix V2 skill permission compatibility and cross-platform skill discovery."
+            target="$GITHUB_SHA"
+            if [ "$version" = "1.4.3" ]; then target="746b4251a9ec8945043d841702b0681766471e20"; fi
+            gh release create "v$version" --target "$target" --title "v$version" --notes "Fix V2 skill permission compatibility and cross-platform skill discovery."
           fi
