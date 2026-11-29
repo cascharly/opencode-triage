@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.3] - 2026-11-29
+
+### Fixed
+
+- Handle missing V2 skill permission APIs safely (#13).
+- Fix native skill path matching and file watcher cleanup across Windows and Linux.
+
 ## [1.4.2] - 2026-11-13
 
 ### Changed
