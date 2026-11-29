@@ -43,6 +43,11 @@ export default {
               const signal = context.signal
               if (signal.aborted) return { content: "Triage cancelled." }
               if (name === "load-skill") {
+                // Older V2 hosts cannot assert skill permissions. Fail closed rather
+                // than reading skill files without the host's approval.
+                if (typeof ctx.permission?.assert !== "function") {
+                  return { content: "Legacy skill loading requires OpenCode v2.0.29 or newer. Update OpenCode, or use triage/list-skills and the native skill({ id }) tool for registered skills." }
+                }
                 await ctx.permission.assert({
                   sessionID: context.sessionID, agent: context.agent,
                   action: "skill", resources: [await router.permissionResource(String(input.name))],
