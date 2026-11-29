@@ -255,7 +255,7 @@ V1 config remains valid and is never rewritten into V2 syntax by the CLI. Existi
 - V1 installed-package execution tested with SDK 1.14.17 and 1.19.5 under Bun.
 - V2 registration and request hooks tested against SDK 2.3.0; the installed package is also loaded with its official host resolver.
 - The V2 SDK is a development-only dependency. V1 consumers do not need to install it.
-- V2 routes native loads through `skill({ id })`; V1 retains `skill({ name })`. Legacy loads in V2 enforce the host's skill permission rules.
+- V2 routes native loads through `skill({ id })`; V1 retains `skill({ name })`. Legacy loads in V2 enforce the host's skill permission rules. The legacy `load-skill` fallback requires OpenCode v2.0.29 or newer (`ctx.permission.assert`); on older V2 hosts use the native `skill({ id })` tool for registered skills or upgrade OpenCode. The fallback refuses to read files if permission assertion is unavailable.
 - V2 status notifications currently go to the server log; V1 TUI toasts remain available.
 - Basic CLI commands require Node.js 18+. Development tests require Node.js 22+.
 

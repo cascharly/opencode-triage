@@ -191,7 +191,11 @@ export async function createRouter({ worktree, client }: RouterInput, options?: 
       const locations = buildSkillLocations(worktree)
       for (const { base } of locations) {
         try {
-          watchers.push(watch(base, { recursive: true }, () => { cache = null }).unref())
+          const watcher = watch(base, { recursive: true }, () => { cache = null })
+          // Some Node implementations return undefined from unref().
+          watchers.push(watcher)
+          watcher.on("error", () => { cache = null })
+          watcher.unref()
         } catch {
           // Directory may not exist yet — watcher will not be set up for it.
           // The 5s TTL fallback handles this case.
@@ -413,7 +417,9 @@ export async function createRouter({ worktree, client }: RouterInput, options?: 
 
   const hooks: Hooks = {
     dispose: async () => {
-      for (const watcher of watchers) watcher.close()
+      for (const watcher of watchers) {
+        try { watcher.close() } catch { /* best-effort cleanup */ }
+      }
       watchers = []
       secondPassSignal.cancelled = true
     },

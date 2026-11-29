@@ -51,15 +51,38 @@ try {
     assert.equal(native.id, "opencode-triage");
     const tools = new Map();
     const registration = () => ({dispose:async()=>{}});
-    const cleanup = await native.setup({
-      location:{directory:root,project:{canonical:root}}, options:{autoHide:false,semanticMatching:false},
-      tool:{transform:async edit => {edit({add:t=>tools.set(t.name,t)});return registration()}},
-      skill:{list:async()=>({data:[{id:"native-backup",name:"compat-backup",path}]}),reload:async()=>{},transform:async()=>registration()},
-      session:{hook:async()=>registration()}, permission:{assert:async()=>{}}
-    });
+    const context = {signal:new AbortController().signal, sessionID:"session", agent:"agent", messageID:"message", id:"call"};
+    const setup = async (permission) => {
+      tools.clear();
+      return native.setup({
+        location:{directory:root,project:{canonical:root}}, options:{autoHide:false,semanticMatching:false},
+        tool:{transform:async edit => {edit({add:t=>tools.set(t.name,t)});return registration()}},
+        skill:{list:async()=>({data:[{id:"native-backup",name:"compat-backup",path}]}),reload:async()=>{},transform:async()=>registration()},
+        session:{hook:async()=>registration()}, ...(permission ? {permission} : {})
+      });
+    };
+    let cleanup = await setup(undefined);
     try {
-      const result = await tools.get("triage").execute({query:"compat backup"}, {signal:new AbortController().signal});
+      const result = await tools.get("triage").execute({query:"compat backup"}, context);
       assert.ok(result.content.includes('skill({ id: "native-backup" })'));
+      const legacy = await tools.get("load-skill").execute({name:"compat-backup"}, context);
+      assert.match(legacy.content, /requires OpenCode v2\\.0\\.29/);
+      assert.doesNotMatch(legacy.content, /Backup instructions/);
+    } finally {await cleanup?.()}
+    let checked = false;
+    cleanup = await setup({assert:async request => {
+      assert.equal(request.action,"skill");
+      assert.equal(request.resources[0],"native-backup");
+      checked = true;
+    }});
+    try {
+      const result = await tools.get("load-skill").execute({name:"compat-backup"}, context);
+      assert.equal(checked,true);
+      assert.match(result.content,/Backup instructions/);
+    } finally {await cleanup?.()}
+    cleanup = await setup({assert:async()=>{throw new Error("Permission denied")}});
+    try {
+      await assert.rejects(tools.get("load-skill").execute({name:"compat-backup"}, context), /Permission denied/);
     } finally {await cleanup?.()}
   `
   for (const version of ["1.14.17", "1.19.5"]) {
